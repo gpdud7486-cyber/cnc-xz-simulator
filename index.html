@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>장혜영 선생님의 AI와 함께하는 CNC 선반 프로그래밍 교실</title>
+    <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@300;400;700&family=Sunflower:wght@300;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --main-pink: #FFB6C1;
+            --deep-pink: #FF69B4;
+            --bg-cream: #FFF5E6;
+            --accent-mint: #98FB98;
+            --accent-purple: #DDA0DD;
+            --text-choco: #5D4037;
+        }
+
+        * { box-sizing: border-box; touch-action: manipulation; font-family: 'Sunflower', sans-serif; user-select: none; -webkit-user-select: none; }
+
+        body {
+            margin: 0; padding: 0;
+            background-color: var(--bg-cream);
+            color: var(--text-choco);
+            height: 100vh; width: 100vw;
+            overflow: hidden;
+            display: flex; flex-direction: column;
+        }
+
+        /* --- 1. 학습용 오버레이 (교육 자료) --- */
+        #edu-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 245, 230, 0.95);
+            z-index: 9999;
+            display: flex; justify-content: center; align-items: center;
+            backdrop-filter: blur(5px);
+        }
+
+        .slide-card {
+            background: white; width: 90%; max-width: 450px;
+            padding: 30px; border-radius: 25px;
+            border: 5px solid var(--main-pink);
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(255, 182, 193, 0.5);
+            animation: popIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: none;
+        }
+        .slide-card.active { display: block; }
+
+        @keyframes popIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+        .slide-title { font-family: 'Gaegu', cursive; font-size: 2rem; color: var(--deep-pink); margin-bottom: 20px; font-weight: bold;}
+        .slide-content { font-size: 1.1rem; line-height: 1.6; margin-bottom: 25px; word-break: keep-all; }
+        .slide-icon { font-size: 4rem; margin: 20px 0; color: var(--accent-purple); }
+
+        .btn-next {
+            background: var(--deep-pink); color: white; border: none;
+            padding: 12px 30px; border-radius: 30px; font-size: 1.2rem;
+            cursor: pointer; box-shadow: 0 4px 0 #C71585; transition: 0.2s;
+        }
+        .btn-next:active { transform: translateY(3px); box-shadow: none; }
+
+        .quiz-btn {
+            display: block; width: 100%; margin: 10px 0; padding: 15px;
+            border: 2px solid var(--main-pink); background: white; border-radius: 15px;
+            font-size: 1.1rem; cursor: pointer; color: var(--text-choco);
+        }
+        .quiz-btn:hover { background: var(--bg-cream); }
+
+        /* --- 2. 메인 앱 레이아웃 --- */
+        header {
+            flex: 0 0 auto;
+            background: white; padding: 10px 20px;
+            display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 3px 10px rgba(255,182,193,0.3); z-index: 10;
+            border-bottom: 3px solid var(--main-pink);
+        }
+        .app-title { font-family: 'Gaegu', cursive; font-size: 1.5rem; color: var(--deep-pink); font-weight: bold; }
+        .stage-badge { background: var(--accent-purple); color: white; padding: 5px 15px; border-radius: 15px; font-size: 15px; }
+
+        #app-container {
+            flex: 1; display: flex; flex-direction: column;
+            padding: 10px; gap: 10px; overflow: hidden;
+        }
+
+        #screen-area {
+            flex: 1; position: relative;
+            background: white; border: 4px solid var(--main-pink);
+            border-radius: 20px; overflow: hidden;
+            box-shadow: inset 0 0 20px rgba(255,182,193,0.3);
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        /* 게임 화면 HUD 문구: 15px */
+        .hud {
+            position: absolute; background: rgba(255,255,255,0.95);
+            padding: 8px 15px; border-radius: 15px; border: 2px solid var(--accent-mint);
+            font-size: 15px; font-weight: bold; pointer-events: none;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.1);
+        }
+        .hud-pos { top: 10px; right: 10px; text-align: right; z-index: 3; }
+        .hud-mission {
+            bottom: 10px; left: 10px; right: 10px; text-align: center;
+            border-color: var(--deep-pink); color: var(--deep-pink);
+            z-index: 3;
+        }
+        .hud-axis {
+            top: 10px; left: 10px; text-align: left; font-size: 15px; z-index: 3;
+        }
+
+        #control-area {
+            flex: 0 0 auto; background: white;
+            border-radius: 20px; padding: 15px;
+            border: 3px solid var(--accent-purple);
+            display: flex; flex-direction: column; gap: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.05);
+        }
+
+        /* 축 선택 + 조그 범위를 한 줄에 배치 */
+        .controls-row { display: flex; gap: 10px; }
+        .control-group { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+        .group-title { text-align: center; font-size: 14px; color: var(--deep-pink); font-weight: bold; }
+
+        .jog-box { display: flex; gap: 5px; background: var(--bg-cream); padding: 5px; border-radius: 15px; flex: 1; }
+        .jog-label {
+            flex: 1; text-align: center; padding: 10px 0;
+            background: white; border: 2px solid var(--main-pink);
+            border-radius: 12px; color: var(--main-pink); font-weight: bold; cursor: pointer;
+            transition: 0.2s; font-size: 15px;
+        }
+        input:checked + .jog-label { background: var(--main-pink); color: white; transform: scale(1.05); box-shadow: 0 3px 5px rgba(255,182,193,0.5); }
+
+        /* 축 선택 버튼 (X / Z) - 글자크기 20px */
+        .axis-label {
+            font-size: 20px;
+            border-color: var(--accent-purple);
+            color: var(--accent-purple);
+        }
+        input:checked + .axis-label { background: var(--accent-purple); color: white; }
+
+        .btn-grid {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+        }
+        .btn {
+            padding: 15px 0; border: none; border-radius: 15px;
+            font-size: 1.3rem; cursor: pointer; background: white;
+            border: 2px solid #ddd; box-shadow: 0 4px 0 #ccc; color: var(--text-choco);
+        }
+        .btn:active { transform: translateY(4px); box-shadow: none; }
+        .btn:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; transform: none; }
+
+        .btn-pink { background: var(--deep-pink); color: white; border: none; box-shadow: 0 4px 0 #C71585; font-size: 15px; }
+        .btn-mint { background: var(--accent-mint); color: white; border: none; box-shadow: 0 4px 0 #3CB371; font-size: 15px; }
+
+        .btn-reset {
+            width: 100%; background: #888; color: white; border: none;
+            padding: 14px 0; border-radius: 15px; font-size: 15px; font-weight: bold;
+            cursor: pointer; box-shadow: 0 4px 0 #5a5a5a;
+        }
+        .btn-reset:active { transform: translateY(4px); box-shadow: none; }
+
+        #shield-msg {
+            position: absolute; top:0; left:0; width:100%; height:100%;
+            background: rgba(255, 182, 193, 0.4);
+            display: flex; justify-content: center; align-items: center;
+            font-size: 15px; color: white; font-weight: bold;
+            text-shadow: 0 0 5px var(--deep-pink);
+            backdrop-filter: blur(3px); z-index: 5;
+            flex-direction: column;
+        }
+
+        /* 안전 쉴드(기계 문) 애니메이션 */
+        .door-panel {
+            position: absolute; top: 0; width: 55%; height: 100%;
+            background: linear-gradient(150deg, #4a4a4a 0%, #2b2b2b 60%, #1a1a1a 100%);
+            z-index: 20; display: flex; align-items: center; justify-content: center;
+            transition: transform 0.6s cubic-bezier(.4,0,.2,1);
+            box-shadow: inset 0 0 25px rgba(0,0,0,0.6);
+        }
+        #door-left { left: 0; transform: translateX(-105%); border-right: 5px solid #666; }
+        #door-right { right: 0; transform: translateX(105%); border-left: 5px solid #666; }
+        .door-panel.closed { transform: translateX(0); }
+
+        .door-window {
+            width: 42%; height: 34%;
+            background: linear-gradient(150deg, #cfd8dc, #90a4ae);
+            border: 6px solid #555; border-radius: 8px;
+            box-shadow: inset 0 0 18px rgba(0,0,0,0.45);
+        }
+        .door-stripe {
+            position: absolute; bottom: 12%; width: 80%; height: 10px;
+            background: repeating-linear-gradient(45deg, #FFD700, #FFD700 10px, #222 10px, #222 20px);
+            border-radius: 4px;
+        }
+
+        /* 안전 퀴즈 오버레이 (5번째 문제) */
+        #safety-quiz-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,245,230,0.98);
+            z-index: 25; display: none;
+            justify-content: center; align-items: center;
+            padding: 20px;
+        }
+        .quiz-card {
+            background: white; width: 100%; max-width: 420px;
+            padding: 20px 25px; border-radius: 20px;
+            border: 4px solid var(--main-pink);
+            box-shadow: 0 10px 25px rgba(255,182,193,0.5);
+            text-align: center; max-height: 90%; overflow-y: auto;
+        }
+        .quiz-title { font-family: 'Gaegu', cursive; font-size: 1.4rem; color: var(--deep-pink); font-weight: bold; margin-bottom: 10px; }
+        .quiz-question { font-size: 15px; line-height: 1.6; margin-bottom: 15px; word-break: keep-all; }
+
+        /* 최종 완료 화면 */
+        #final-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 245, 230, 0.97);
+            z-index: 9999; display: none;
+            justify-content: center; align-items: center;
+            backdrop-filter: blur(5px);
+        }
+
+        /* 커스텀 확인창 (알림창) - 15px */
+        #custom-alert-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.4); z-index: 10000;
+            display: none; justify-content: center; align-items: center;
+        }
+        #custom-alert-box {
+            background: white; border-radius: 22px; padding: 25px 30px;
+            max-width: 380px; width: 85%; text-align: center;
+            border: 4px solid var(--main-pink);
+            box-shadow: 0 10px 25px rgba(255,182,193,0.5);
+        }
+        #custom-alert-msg {
+            font-size: 15px; line-height: 1.7; margin-bottom: 20px;
+            color: var(--text-choco); white-space: pre-line;
+        }
+        #custom-alert-ok {
+            background: var(--deep-pink); color: white; border: none;
+            padding: 10px 32px; border-radius: 25px; font-size: 15px;
+            cursor: pointer; box-shadow: 0 4px 0 #C71585;
+        }
+        #custom-alert-ok:active { transform: translateY(3px); box-shadow: none; }
+
+        @media (min-width: 700px) and (orientation: landscape) {
+            #app-container { flex-direction: row; }
+            #control-area { width: 320px; justify-content: center; }
+            .btn { padding: 20px 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="edu-overlay">
+
+        <div class="slide-card active" id="slide-1">
+            <div class="slide-title">🎀 장혜영 선생님의<br>AI와 함께하는<br>CNC 선반 프로그래밍 교실 🎀</div>
+            <div class="slide-icon">👩‍🏫</div>
+            <div class="slide-content">
+                안녕 친구들!<br>
+                이번엔 <strong>CNC 선반</strong>에서 쓰는<br>
+                <strong>X-Z 좌표</strong>와 <strong>안전 수칙</strong>을 배워볼 거야.<br>
+                준비됐니?
+            </div>
+            <button class="btn-next" onclick="nextSlide(2)">네! 시작해요 💕</button>
+        </div>
+
+        <div class="slide-card" id="slide-2">
+            <div class="slide-title">📐 CNC 좌표가 뭐야?</div>
+            <div class="slide-content">
+                <strong>CNC 선반</strong>은 축이 3개(X,Y,Z)인 밀링과 달리<br>
+                사용하는 축이 <strong>2개(X,Z)</strong>야!<br><br>
+                화면 가운데(척 중심)가 <strong>(0, 0)</strong>이야.<br><br>
+                ⬆️ <strong>X축(세로):</strong> 위로 가면 (+), 아래로 가면 (-)<br>
+                ➡️ <strong>Z축(가로):</strong> 오른쪽으로 가면 (+), 왼쪽으로 가면 (-)<br><br>
+                세로가 X, 가로가 Z! 꼭 기억해줘~
+            </div>
+            <button class="btn-next" onclick="nextSlide(3)">알겠어요! 👌</button>
+        </div>
+
+        <div class="slide-card" id="slide-3">
+            <div class="slide-title">🚨 안전 퀴즈 🚨</div>
+            <div class="slide-content">
+                기계를 움직이기 전에<br>
+                <strong>가장 먼저</strong> 해야 할 일은?
+            </div>
+            <button class="quiz-btn" onclick="wrongAnswer()">1. 친구랑 떠든다 🗣️</button>
+            <button class="quiz-btn" onclick="correctAnswer()">2. 안전 쉴드(문)를 닫는다 🔒</button>
+            <button class="quiz-btn" onclick="wrongAnswer()">3. 그냥 막 누른다 🤪</button>
+        </div>
+
+        <div class="slide-card" id="slide-4">
+            <div class="slide-title">🎉 준비 완료! 🎉</div>
+            <div class="slide-icon">🧸</div>
+            <div class="slide-content">
+                참 잘했어!<br>
+                이제 실습 화면으로 넘어가서<br>
+                총 <strong>5문제</strong>(좌표 이동 4문제 + 안전 상식 1문제)를<br>
+                풀어볼 거야.<br>
+                이동할 축(X 또는 Z)을 먼저 선택하고<br>
+                방향 버튼을 눌러야 해!<br>
+                <strong>[완성]</strong> 버튼 누르는 거 잊지 마!
+            </div>
+            <button class="btn-next" onclick="startGame()">실습 시작하기 🚀</button>
+        </div>
+    </div>
+
+    <header>
+        <div class="app-title"><i class="fa-solid fa-star"></i> 장혜영 선생님의 AI와 함께하는 CNC 선반 프로그래밍 교실</div>
+        <div class="stage-badge" id="stage-txt">Stage 1</div>
+    </header>
+
+    <div id="app-container">
+        <div id="screen-area">
+            <canvas id="gameCanvas"></canvas>
+
+            <!-- 안전 쉴드(기계 문) 애니메이션 패널 -->
+            <div class="door-panel" id="door-left">
+                <div class="door-window"></div>
+                <div class="door-stripe"></div>
+            </div>
+            <div class="door-panel" id="door-right">
+                <div class="door-window"></div>
+                <div class="door-stripe"></div>
+            </div>
+
+            <div id="shield-msg">
+                <i class="fa-solid fa-lock-open" style="font-size:3rem; margin-bottom:10px;"></i>
+                <div>앗! 쉴드가 열렸어!<br><small>작동하려면 문을 닫아줘</small></div>
+            </div>
+
+            <div id="safety-quiz-overlay">
+                <div class="quiz-card">
+                    <div class="quiz-title">🚨 마지막 문제: 안전 상식 🚨</div>
+                    <div class="quiz-question">CNC 선반작업 시 안전사항으로<br>옳지 않은 것은?</div>
+                    <button class="quiz-btn" onclick="answerSafety(1)">① 칩이 공작물이나 척에 감기지 않도록 주의한다</button>
+                    <button class="quiz-btn" onclick="answerSafety(2)">② 가공상태를 확인하기 위해 안전문을 열어놓고 조심히 가공한다</button>
+                    <button class="quiz-btn" onclick="answerSafety(3)">③ 칩의 제거는 브러시를 사용한다</button>
+                    <button class="quiz-btn" onclick="answerSafety(4)">④ 기계 위에 공구를 올려놓지 않는다</button>
+                </div>
+            </div>
+
+            <div class="hud hud-axis">
+                ⬆️ X축(세로) &nbsp; ➡️ Z축(가로)
+            </div>
+            <div class="hud hud-pos">
+                X: <span style="color:var(--deep-pink)" id="pos-x">0</span>,
+                Z: <span style="color:var(--deep-pink)" id="pos-z">0</span>
+            </div>
+            <div class="hud hud-mission">
+                🎯 미션: X <span id="target-x">?</span>, Z <span id="target-z">?</span> 로 이동!
+            </div>
+        </div>
+
+        <div id="control-area">
+            <div class="controls-row">
+                <div class="control-group">
+                    <div class="group-title">🧭 축 선택</div>
+                    <div class="jog-box" id="axis-box">
+                        <label><input type="radio" name="axis" value="X" onclick="selectAxis('X')"><div class="jog-label axis-label">X</div></label>
+                        <label><input type="radio" name="axis" value="Z" onclick="selectAxis('Z')"><div class="jog-label axis-label">Z</div></label>
+                    </div>
+                </div>
+                <div class="control-group">
+                    <div class="group-title">✨ 이동거리(JOG)</div>
+                    <div class="jog-box">
+                        <label><input type="radio" name="jog" value="0.1"><div class="jog-label">0.1mm</div></label>
+                        <label><input type="radio" name="jog" value="1" checked><div class="jog-label">1mm</div></label>
+                        <label><input type="radio" name="jog" value="10"><div class="jog-label">10mm</div></label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="btn-grid">
+                <button class="btn btn-mint" onclick="toggleShield()"><i class="fa-solid fa-shield-heart"></i> 쉴드</button>
+                <button class="btn" id="btn-up" onclick="move(0, 1)" title="X+"><i class="fa-solid fa-caret-up" style="color:var(--deep-pink)"></i></button>
+                <button class="btn btn-pink" onclick="checkFinish()">완성!</button>
+
+                <button class="btn" id="btn-left" onclick="move(-1, 0)" title="Z-"><i class="fa-solid fa-caret-left" style="color:var(--deep-pink)"></i></button>
+                <button class="btn" onclick="goOrigin()" style="font-size:15px; color:#888">원점</button>
+                <button class="btn" id="btn-right" onclick="move(1, 0)" title="Z+"><i class="fa-solid fa-caret-right" style="color:var(--deep-pink)"></i></button>
+
+                <div></div>
+                <button class="btn" id="btn-down" onclick="move(0, -1)" title="X-"><i class="fa-solid fa-caret-down" style="color:var(--deep-pink)"></i></button>
+                <div></div>
+            </div>
+
+            <button class="btn-reset" onclick="resetPosition()"><i class="fa-solid fa-rotate-left"></i> 리셋 (0, 0)</button>
+        </div>
+    </div>
+
+    <!-- 최종 완료 화면 -->
+    <div id="final-overlay">
+        <div class="slide-card" style="display:block;">
+            <div class="slide-title">🎉 미션 완료! 🎉</div>
+            <div class="slide-icon">🚀</div>
+            <div class="slide-content">
+                자, 우리 좌표계와 안전사항까지<br>
+                숙지했으니 본격적으로<br>
+                <strong>가공 코드를 작성하러 가보자!</strong><br><br>
+                혜영샘의 AI를 활용한<br>
+                <strong>CNC 프로그래밍 시간 시작!</strong> 🎬
+            </div>
+            <button class="btn-next" onclick="restartGame()">처음부터 다시 연습하기 🔄</button>
+        </div>
+    </div>
+
+    <!-- 커스텀 확인창 -->
+    <div id="custom-alert-overlay">
+        <div id="custom-alert-box">
+            <div id="custom-alert-msg"></div>
+            <button id="custom-alert-ok" onclick="closeAlert()">확인</button>
+        </div>
+    </div>
+
+    <script>
+        // === 1. 교육 자료(슬라이드) 로직 ===
+        function nextSlide(n) {
+            document.querySelectorAll('.slide-card').forEach(el => el.classList.remove('active'));
+            document.getElementById(`slide-${n}`).classList.add('active');
+        }
+
+        function wrongAnswer() {
+            alert("땡! 🙅‍♀️ 안전이 제일 중요해. 다시 생각해볼까?");
+        }
+
+        function correctAnswer() {
+            alert("딩동댕! 🙆‍♀️ 정답이야! 안전 쉴드가 닫혀야 기계가 작동해.");
+            nextSlide(4);
+        }
+
+        function startGame() {
+            document.getElementById('edu-overlay').style.display = 'none';
+            resize();
+            updateUI();
+        }
+
+        // === 게임 화면 전용 커스텀 확인창 (15px) ===
+        function showAlert(msg) {
+            document.getElementById('custom-alert-msg').innerText = msg;
+            document.getElementById('custom-alert-overlay').style.display = 'flex';
+        }
+        function closeAlert() {
+            document.getElementById('custom-alert-overlay').style.display = 'none';
+        }
+
+        // === 2. 게임(시뮬레이터) 로직 ===
+        // ※ CNC 선반 좌표계: 세로 = X축(+는 위쪽), 가로 = Z축(+는 오른쪽)
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('screen-area');
+
+        let w, h, cx, cy;
+        let selectedAxis = null; // 'X' 또는 'Z'
+
+        const state = {
+            x: 0, z: 0,
+            targetX: 50, targetZ: 50,
+            stage: 1,
+            shieldClosed: false
+        };
+
+        function r1(n) { return Math.round(n * 10) / 10; }
+        function formatNum(n) { return Number.isInteger(n) ? n : n.toFixed(1); }
+
+        function resize() {
+            w = container.clientWidth;
+            h = container.clientHeight;
+            canvas.width = w; canvas.height = h;
+            cx = w / 2; cy = h / 2;
+            draw();
+        }
+        window.addEventListener('resize', resize);
+
+        // 별(★) 모양 그리기 함수
+        function drawStar(cx0, cy0, spikes, outerR, innerR, color) {
+            let rot = Math.PI / 2 * 3;
+            let x = cx0, y = cy0;
+            const step = Math.PI / spikes;
+
+            ctx.beginPath();
+            ctx.moveTo(cx0, cy0 - outerR);
+            for (let i = 0; i < spikes; i++) {
+                x = cx0 + Math.cos(rot) * outerR;
+                y = cy0 + Math.sin(rot) * outerR;
+                ctx.lineTo(x, y);
+                rot += step;
+
+                x = cx0 + Math.cos(rot) * innerR;
+                y = cy0 + Math.sin(rot) * innerR;
+                ctx.lineTo(x, y);
+                rot += step;
+            }
+            ctx.lineTo(cx0, cy0 - outerR);
+            ctx.closePath();
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.strokeStyle = "white";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+        }
+
+        function draw() {
+            ctx.clearRect(0,0,w,h);
+
+            // 그리드
+            ctx.strokeStyle = "rgba(255, 182, 193, 0.4)";
+            ctx.lineWidth = 1;
+            for(let x=cx%20; x<w; x+=20) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+            for(let y=cy%20; y<h; y+=20) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+
+            // 축 (세로선 = X축, 가로선 = Z축)
+            ctx.strokeStyle = "#FF69B4";
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,h); ctx.stroke(); // X축 (세로)
+            ctx.beginPath(); ctx.moveTo(0,cy); ctx.lineTo(w,cy); ctx.stroke(); // Z축 (가로)
+
+            // 축 라벨 (X, Z) - 20px
+            ctx.fillStyle = "#FF69B4"; ctx.font = "bold 20px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.fillText("X", cx + 20, 18);
+            ctx.fillText("Z", w - 18, cy - 20);
+
+            // +/- 부호 (원점 기준 위=+, 아래=-, 오른쪽=+, 왼쪽=-)
+            // 하단 미션 HUD에 가려지지 않도록 X축 '-' 위치를 위로 올림
+            ctx.font = "bold 18px Arial";
+            ctx.fillText("+", cx + 20, 42);
+            ctx.fillText("-", cx + 20, h - 62);
+            ctx.fillText("+", w - 42, cy - 20);
+            ctx.fillText("-", 18, cy - 20);
+
+            // 원점 (0,0) 표시
+            ctx.fillStyle = "#5D4037"; ctx.font = "bold 14px Arial"; ctx.textAlign = "left";
+            ctx.fillText("(0,0)", cx + 8, cy + 18);
+
+            // 목표점 (Z=가로 이동량, X=세로 이동량)
+            const tx = cx + state.targetZ;
+            const ty = cy - state.targetX;
+            drawStar(tx, ty, 5, 14, 6, "#FFD700");
+
+            // 현재 위치 (별 모양 마커가 움직임)
+            const mx = cx + state.z;
+            const my = cy - state.x;
+
+            // 궤적
+            ctx.beginPath(); ctx.strokeStyle="#aaa"; ctx.setLineDash([5,5]);
+            ctx.moveTo(cx,cy); ctx.lineTo(mx,my); ctx.stroke(); ctx.setLineDash([]);
+
+            // 현재 위치를 나타내는 별 (핑크색)
+            drawStar(mx, my, 5, 12, 5, "#FF1493");
+        }
+
+        function updateUI() {
+            document.getElementById('pos-x').innerText = formatNum(state.x);
+            document.getElementById('pos-z').innerText = formatNum(state.z);
+            document.getElementById('target-x').innerText = formatNum(state.targetX);
+            document.getElementById('target-z').innerText = formatNum(state.targetZ);
+            document.getElementById('stage-txt').innerText = `Stage ${state.stage} / 5`;
+
+            const shieldMsg = document.getElementById('shield-msg');
+            if(state.shieldClosed) shieldMsg.style.display = 'none';
+            else shieldMsg.style.display = 'flex';
+
+            updateArrowState();
+            draw();
+        }
+
+        // 선택된 축에 따라 방향 버튼 활성/비활성 처리
+        function updateArrowState() {
+            const up = document.getElementById('btn-up');
+            const down = document.getElementById('btn-down');
+            const left = document.getElementById('btn-left');
+            const right = document.getElementById('btn-right');
+
+            up.disabled = (selectedAxis !== 'X');
+            down.disabled = (selectedAxis !== 'X');
+            left.disabled = (selectedAxis !== 'Z');
+            right.disabled = (selectedAxis !== 'Z');
+        }
+
+        function selectAxis(axis) {
+            selectedAxis = axis;
+            updateArrowState();
+        }
+
+        function getJog() {
+            const radios = document.getElementsByName('jog');
+            for(let r of radios) if(r.checked) return parseFloat(r.value);
+            return 1;
+        }
+
+        // move(dZ, dX): dZ = 가로(Z) 방향 이동, dX = 세로(X) 방향 이동
+        function move(dZ, dX) {
+            if (state.stage >= 5) return showAlert("먼저 안전 문제를 풀어줘! 🚨");
+            if(!state.shieldClosed) return showAlert("앗! 쉴드(문)를 먼저 닫아줘 😢");
+
+            if (dX !== 0 && selectedAxis !== 'X') {
+                return showAlert("먼저 X 버튼을 눌러서\nX축을 선택해줘! ⬆️⬇️");
+            }
+            if (dZ !== 0 && selectedAxis !== 'Z') {
+                return showAlert("먼저 Z 버튼을 눌러서\nZ축을 선택해줘! ⬅️➡️");
+            }
+
+            const jog = getJog();
+            state.z = r1(state.z + dZ * jog);
+            state.x = r1(state.x + dX * jog);
+            updateUI();
+        }
+
+        function goOrigin() {
+            if(!state.shieldClosed) return showAlert("쉴드를 닫아야 해!");
+            state.x = 0; state.z = 0;
+            updateUI();
+        }
+
+        // 하단 리셋 버튼: 쉴드 상태와 관계없이 즉시 (0,0)으로 좌표 초기화
+        function resetPosition() {
+            state.x = 0; state.z = 0;
+            updateUI();
+        }
+
+        function toggleShield() {
+            state.shieldClosed = !state.shieldClosed;
+            if (state.shieldClosed) {
+                playDoorAnimation();
+            }
+            updateUI();
+        }
+
+        // 쉴드(기계 문)가 닫히는 애니메이션
+        function playDoorAnimation() {
+            const dl = document.getElementById('door-left');
+            const dr = document.getElementById('door-right');
+            dl.classList.add('closed');
+            dr.classList.add('closed');
+            setTimeout(() => {
+                dl.classList.remove('closed');
+                dr.classList.remove('closed');
+            }, 900);
+        }
+
+        // 좌표 이동 문제는 총 4단계, 5번째는 안전 문제
+        const COORD_STAGES = 4;
+
+        function checkFinish() {
+            if (state.stage >= 5) return showAlert("안전 문제부터 먼저 풀어줘! 🚨");
+            if(!state.shieldClosed) return showAlert("쉴드를 닫고 확인해줘!");
+            if(r1(state.x) === r1(state.targetX) && r1(state.z) === r1(state.targetZ)) {
+                if (state.stage < COORD_STAGES) {
+                    showAlert(`꺄~! 대단해! 🎉\nStage ${state.stage} 클리어!\n다음 단계로 넘어가자!`);
+                    state.stage++;
+                    const range = 2 + Math.min(state.stage, 5);
+                    state.targetX = (Math.random()>0.5?1:-1) * Math.floor(Math.random()*range + 2) * 10;
+                    state.targetZ = (Math.random()>0.5?1:-1) * Math.floor(Math.random()*range + 2) * 10;
+                    state.x = 0; state.z = 0;
+                    updateUI();
+                } else {
+                    // 마지막 좌표 문제(4단계) 클리어 -> 5단계 안전 문제로 이동
+                    state.stage = 5;
+                    updateUI();
+                    showSafetyQuiz();
+                }
+            } else {
+                showAlert(`아직 조금 달라 😢\n목표: (X${formatNum(state.targetX)}, Z${formatNum(state.targetZ)})\n현재: (X${formatNum(state.x)}, Z${formatNum(state.z)})\n조금 더 힘내!`);
+            }
+        }
+
+        // 5번째 문제(안전 상식 퀴즈) 표시
+        function showSafetyQuiz() {
+            document.getElementById('safety-quiz-overlay').style.display = 'flex';
+        }
+
+        // 안전 퀴즈 정답 처리 (정답은 2번: 안전문을 열어놓고 가공하는 것은 위험함)
+        function answerSafety(choice) {
+            if (choice === 2) {
+                document.getElementById('safety-quiz-overlay').style.display = 'none';
+                document.getElementById('final-overlay').style.display = 'flex';
+            } else {
+                showAlert("땡! 다시 생각해볼까? 😢\n가공 중에 안전문을 열어놓으면\n칩이나 절삭유가 튀어서 위험해!");
+            }
+        }
+
+        // 처음부터 다시 연습하기
+        function restartGame() {
+            state.stage = 1;
+            state.x = 0; state.z = 0;
+            state.targetX = 50; state.targetZ = 50;
+            state.shieldClosed = false;
+            selectedAxis = null;
+            document.getElementsByName('axis').forEach(r => r.checked = false);
+            document.getElementById('safety-quiz-overlay').style.display = 'none';
+            document.getElementById('final-overlay').style.display = 'none';
+            updateUI();
+        }
+
+        setTimeout(resize, 100);
+        updateUI();
+
+    </script>
+</body>
+</html>
